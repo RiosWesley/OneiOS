@@ -518,10 +518,17 @@ the remaining hooks of the same activator from being installed, and the activato
     On the next boot (same phone and day, without the last slash) Apple refused the request: `AMSErrorDomain/301`, which
     AppleMediaServices gives for any status outside 200-299; which one was not recorded. The address now ends in a slash
     (`OneiOSStoreSignIn.mm`), as `blacktop/ipsw` and `ipatool` forks send it. A refusal that does not look at the
-    account (403, 404, 429, 5xx) gets one more request with the other spelling, after 1 s, or 50 s for 429
+    account (a redirect, 403, 404, 429, 5xx) gets one more request with the other spelling, after 1 s, or 50 s for 429
     (`oneios_store_signin_repeat_delay_c`); any other answer gets none. The answer's line now has the status. The next
     boot's answer was HTTP 200, so the request is accepted this way (same phone and day).
-  - That answer was `MZFinance.AccountConversion`: the account had never been used in the store, and "Review" opens
+  - The boot after that, the same request got an empty HTTP 301. iOS's log shows the one difference: the 301 came over
+    HTTP/3, and each of the three answers with a 200 whose transport is in the logs came over HTTP/2 (one of them because
+    the HTTP/3 connection had failed). `accountsd`, which sends the sign-in, now makes its URL sessions without HTTP/3
+    (`-[NSURLSessionConfiguration set_allowsHTTP3:]`, `OneiOSStoreSignIn.mm`); other processes keep it. Proof lines:
+    `store sign-in: HTTP 200` in sapd's log and `protocol="h2"` in `accountsd`'s CFNetwork summary. To reproduce the
+    fault: sign in to the App Store on a network where HTTP/3 works; the choice of sign-in method comes back. Not
+    phone-booted.
+  - The answer with HTTP 200 was `MZFinance.AccountConversion`: the account had never been used in the store, and "Review" opens
     `buy.itunes.apple.com/.../convertWizard`. The Mac user agent went out on that request too, so Apple sent the Mac's
     page (`finance-app.itunes.apple.com/account/convert`, which iOS's bag leaves out of `commerce-ui-urls`) and the Mac's
     storefront (`,13`), and the App Store logged `Unhandled page url` and went back to Today. The account pages

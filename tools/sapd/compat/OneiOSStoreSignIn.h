@@ -16,6 +16,9 @@ NSURL *oneios_store_signin_url(NSURL *plain);
  * request's handler, or one that does not take (result, error), comes back as it is. */
 id oneios_store_signin_completion(id session, id request, id completionHandler);
 
+/* accountsd, which sends the store sign-in, makes its URL sessions without HTTP/3. Other processes are left alone. */
+BOOL oneios_store_signin_activate(NSError **error);
+
 #ifdef __cplusplus
 }
 #endif

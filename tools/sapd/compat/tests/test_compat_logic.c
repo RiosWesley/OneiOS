@@ -113,11 +113,13 @@ static void test_store_account_wizard(void)
 static void test_store_signin_repeat(void)
 {
     assert(oneios_store_signin_repeat_delay_c(429) >= 30);
+    assert(oneios_store_signin_repeat_delay_c(301) == 1);
     assert(oneios_store_signin_repeat_delay_c(403) == 1);
     assert(oneios_store_signin_repeat_delay_c(404) == 1);
     assert(oneios_store_signin_repeat_delay_c(503) == 1);
     // An answer about the account, or none at all, is never followed by another request: the account could be locked.
     assert(oneios_store_signin_repeat_delay_c(200) == -1);
+    assert(oneios_store_signin_repeat_delay_c(304) == -1);
     assert(oneios_store_signin_repeat_delay_c(400) == -1);
     assert(oneios_store_signin_repeat_delay_c(401) == -1);
     assert(oneios_store_signin_repeat_delay_c(409) == -1);

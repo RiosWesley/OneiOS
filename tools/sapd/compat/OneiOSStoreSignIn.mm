@@ -2,7 +2,8 @@
 //
 // Where the store sign-in goes, and the one repeat it gets. Clients that work today do not agree on the address's last
 // slash (blacktop/ipsw and ipatool forks write it, tiann/iauth does not) and Apple's front door answers a refusal with
-// an empty body, so the repeat uses the other spelling.
+// an empty body, so the repeat uses the other spelling. Over HTTP/3 that front door answers the sign-in with a 301, and
+// over HTTP/2 the same request reaches the store, so the sign-in is kept off HTTP/3.
 
 #if defined(__APPLE__) && defined(__OBJC__)
 
@@ -10,6 +11,9 @@
 
 #import <dispatch/dispatch.h>
 #import <dlfcn.h>
+#import <objc/message.h>
+#import <stdlib.h>
+#import <string.h>
 
 #import "OneiOSCompatLogic.h"
 #import "OneiOSSignInAnswer.h"
@@ -54,7 +58,27 @@ NSMutableURLRequest *repeat_of(NSURLRequest *request) {
   return repeat;
 }
 
+IMP g_orig_session;
+BOOL g_h_session;
+
+id hook_session(id self, SEL _cmd, id configuration, id delegate, id queue) {
+  static const SEL set = sel_registerName("set_allowsHTTP3:");
+  id own = [configuration copy];
+  if ([own respondsToSelector:set]) reinterpret_cast<void (*)(id, SEL, BOOL)>(objc_msgSend)(own, set, NO);
+  return reinterpret_cast<id (*)(id, SEL, id, id, id)>(g_orig_session)(self, _cmd, own, delegate, queue);
+}
+
 }  // namespace
+
+BOOL oneios_store_signin_activate(NSError **error) {
+  static const char *const kArgs[] = {"@", ":", "@", "@", "@"};
+  const char *name = getprogname();
+  if (!name || strcmp(name, "accountsd")) return YES;
+  return oneios_signin_replace_method(object_getClass([NSURLSession class]),
+                                      "sessionWithConfiguration:delegate:delegateQueue:", "@", kArgs, 5,
+                                      reinterpret_cast<IMP>(hook_session), &g_orig_session, &g_h_session,
+                                      @"+[NSURLSession sessionWithConfiguration:delegate:delegateQueue:]", error);
+}
 
 NSURL *oneios_store_signin_url(NSURL *plain) { return [plain URLByAppendingPathComponent:@"fast" isDirectory:YES]; }
 
