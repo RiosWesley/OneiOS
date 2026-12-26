@@ -135,15 +135,21 @@ static void test_store_signin_budget(void)
     // The loop seen on the phone: a sign-in every 1 to 2 s. Only the first few go out, then none until the window ends.
     oneios_store_signin_budget_t loop = {{0}, 0, 0};
     int sent = 0;
-    for (long long at = 0; at < 80; at += 2)
-        sent += oneios_store_signin_allowed_c(&loop, at);
+    for (long long at = 0; at < 80; at += 2) {
+        if (!oneios_store_signin_allowed_c(&loop, at))
+            continue;
+        ++sent;
+        oneios_store_signin_accepted_c(&loop, at);
+    }
     assert(sent == ONEIOS_STORE_SIGNIN_BURST);
     assert(oneios_store_signin_allowed_c(&loop, ONEIOS_STORE_SIGNIN_WINDOW));
 
     // A person signing in now and then is never held back.
     oneios_store_signin_budget_t person = {{0}, 0, 0};
-    for (long long at = 5; at < 2000; at += 45)
+    for (long long at = 5; at < 2000; at += 45) {
         assert(oneios_store_signin_allowed_c(&person, at));
+        oneios_store_signin_accepted_c(&person, at);
+    }
 }
 
 static void test_signin_answer_privacy(void)

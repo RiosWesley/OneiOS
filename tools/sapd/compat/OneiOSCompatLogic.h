@@ -131,20 +131,24 @@ static inline int oneios_store_signin_repeat_delay_c(long status, int repeats)
 #define ONEIOS_STORE_SIGNIN_BURST 4
 #define ONEIOS_STORE_SIGNIN_WINDOW 120
 typedef struct {
-    long long sent[ONEIOS_STORE_SIGNIN_BURST];
+    long long accepted[ONEIOS_STORE_SIGNIN_BURST];
     int next;
     int count;
 } oneios_store_signin_budget_t;
 
-static inline int oneios_store_signin_allowed_c(oneios_store_signin_budget_t *budget, long long now)
+static inline int oneios_store_signin_allowed_c(const oneios_store_signin_budget_t *budget, long long now)
 {
-    if (budget->count == ONEIOS_STORE_SIGNIN_BURST && now - budget->sent[budget->next] < ONEIOS_STORE_SIGNIN_WINDOW)
-        return 0;
-    budget->sent[budget->next] = now;
+    return budget->count < ONEIOS_STORE_SIGNIN_BURST ||
+           now - budget->accepted[budget->next] >= ONEIOS_STORE_SIGNIN_WINDOW;
+}
+
+/* Only a sign-in the store answered counts. One that Apple's front door dropped has its own wait before the repeat. */
+static inline void oneios_store_signin_accepted_c(oneios_store_signin_budget_t *budget, long long now)
+{
+    budget->accepted[budget->next] = now;
     budget->next = (budget->next + 1) % ONEIOS_STORE_SIGNIN_BURST;
     if (budget->count < ONEIOS_STORE_SIGNIN_BURST)
         ++budget->count;
-    return 1;
 }
 
 /*
