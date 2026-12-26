@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 //
-// Where the store sign-in goes, and the few repeats it gets. Clients that work today do not agree on the address's last
-// slash (blacktop/ipsw and ipatool forks write it, tiann/iauth does not) and Apple's front door answers a refusal with
-// an empty body, so each repeat uses the other spelling. That front door drops some sign-ins, over HTTP/2 (an empty 204)
-// and over HTTP/3 (an empty 301) alike; the clients that work use HTTP/2 or older, so the sign-in is kept off HTTP/3.
+// How the store sign-in is sent, and the few repeats it gets. Apple answers a sign-in it drops with an empty
+// body, and which client gets through changes. iOS's own address, /auth/v1/native, takes Apple Configurator (ipatool
+// signs in this way) and /auth/v1/native/fast takes the Mac App Store, so a repeat goes out as the other client. The
+// clients that work use HTTP/2 or older, so the sign-in is kept off HTTP/3.
 
 #if defined(__APPLE__) && defined(__OBJC__)
 
@@ -56,16 +56,23 @@ BOOL takes_result_and_error(id block) {
          [signature getArgumentTypeAtIndex:1][0] == '@' && [signature getArgumentTypeAtIndex:2][0] == '@';
 }
 
+// The same sign-in for the other client. OneiOSAppleID.mm picks the user agent by the address.
 NSMutableURLRequest *repeat_of(NSURLRequest *request) {
   NSURLComponents *address = [NSURLComponents componentsWithURL:request.URL resolvingAgainstBaseURL:NO];
-  NSString *path = address.path;
-  address.path = [path hasSuffix:@"/"] ? [path substringToIndex:path.length - 1] : [path stringByAppendingString:@"/"];
+  address.path = [address.path hasSuffix:@"/native"] ? @"/auth/v1/native/fast/" : @"/auth/v1/native";
   NSMutableURLRequest *repeat = [request mutableCopy];
   repeat.URL = address.URL;
   // The one-time password may have run out during the wait.
   NSDictionary *machine = [repeat valueForHTTPHeaderField:@"X-Apple-AMD"] ? oneios_signin_store_amd_headers() : nil;
   for (NSString *name in machine) [repeat setValue:machine[name] forHTTPHeaderField:name];
   return repeat;
+}
+
+// Apple also answers a sign-in it did not take with an empty 200 (docs/sapd.md).
+long front_door_status(id response, id data, NSError *error) {
+  const long status = oneios_answer_status(response, error);
+  const BOOL empty = ![data isKindOfClass:[NSData class]] || [data length] == 0;
+  return status == 200 && !error && empty ? 204 : status;
 }
 
 IMP g_orig_session;
@@ -90,7 +97,8 @@ BOOL oneios_store_signin_activate(NSError **error) {
                                       @"+[NSURLSession sessionWithConfiguration:delegate:delegateQueue:]", error);
 }
 
-NSURL *oneios_store_signin_url(NSURL *plain) { return [plain URLByAppendingPathComponent:@"fast" isDirectory:YES]; }
+NSString *const oneios_store_signin_user_agent =
+    @"Configurator/2.21 (Macintosh; OS X 27.0.1; 26A434) AppleWebKit/0625.2.5.11.6";
 
 id oneios_store_signin_completion(id session, id request, id completionHandler) {
   NSURL *url = [request isKindOfClass:[NSURLRequest class]] ? [request URL] : nil;
@@ -102,9 +110,10 @@ id oneios_store_signin_completion(id session, id request, id completionHandler) 
   NSURLRequest *sent = [request copy];
   return [^(id result, id error) {
     id response = property(result, @"response");
-    oneios_signin_note_answer(@"store sign-in", response, property(result, @"data"), error);
+    id data = property(result, @"data");
+    oneios_signin_note_answer(@"store sign-in", response, data, error);
     // An empty 204 comes without an error, and iOS then just shows the choice of sign-in method again.
-    const int delay = may_repeat ? next_repeat(oneios_answer_status(response, error)) : -1;
+    const int delay = may_repeat ? next_repeat(front_door_status(response, data, error)) : -1;
     if (delay < 0) {
       done(result, error);
       return;

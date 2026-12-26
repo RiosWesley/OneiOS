@@ -533,6 +533,13 @@ the remaining hooks of the same activator from being installed, and the activato
     mobile data, none so far over the Wi-Fi tried. Proof lines in sapd's log: `store sign-in: sent again in 30 s`, then
     `store sign-in: HTTP 200`. To reproduce the fault: sign in to the App
     Store; when Apple drops the request, the choice of sign-in method comes back without a message.
+  - With those waits, over mobile data, all three requests got an empty HTTP 503 (same phone and day), so the repeats alone
+    are not enough. All these requests went to `/auth/v1/native/fast/` as the Mac App Store. `ipatool`'s issue 642 reports
+    the same 301, 204 and 404 there, and a sign-in that works at `/auth/v1/native`, the address in iOS's own bag, as Apple
+    Configurator 2.21 with the store machine's headers; its 2.8.3 sends it so. The sign-in now goes out that way first, and
+    each repeat is sent as the other client. An empty HTTP 200 counts as dropped too. Host-tested, not phone-booted. Proof
+    lines in sapd's log: `store sign-in: sent as Configurator (store machine 1, store GUID 1)`, then `store sign-in: HTTP
+    200` with `bytes` above 0. Purchases still go out as the Mac App Store.
   - The answer with HTTP 200 was `MZFinance.AccountConversion`: the account had never been used in the store, and "Review" opens
     `buy.itunes.apple.com/.../convertWizard`. The Mac user agent went out on that request too, so Apple sent the Mac's
     page (`finance-app.itunes.apple.com/account/convert`, which iOS's bag leaves out of `commerce-ui-urls`) and the Mac's
