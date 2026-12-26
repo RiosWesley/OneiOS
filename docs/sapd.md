@@ -23,6 +23,8 @@ Mescal client and Apple assets remain local to the installed image or its add-on
    `oneios-anisetted` (`addons/oneios-anisetted`) alongside all four Apple ID / FairPlay compat shims.
    `oneios-tool sapd kit-fetch` also extracts and SHA-256 verifies Apple's `AOSKit_x86_64` NAC whitebox slice
    from the same `OSXUpd10.9.pkg` into `sapd-home/fp-engines/AOSKit_x86_64` for iCloud qualification (`/nac/sign`),
+   then the arm64 `AppleAccount_26A434` beside it (as `sapd nac-fetch` does, about 55 MB of ranged reads). sapd
+   prefers the second one; when it cannot be fetched the command says so and keeps the kit with AOSKit alone.
    and `oneios-tool sapd native --runtime` stages it alongside CoreFP. If an existing phone's staged `sapd-kit` or
    image add-on predates `oneios-anisetted` (or has no `sapd-kit` yet, unless explicitly disabled),
    `oneios-tool sapd native --runtime` automatically extracts and verifies `oneios-anisetted` and compat shims
