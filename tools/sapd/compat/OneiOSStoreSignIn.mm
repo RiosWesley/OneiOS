@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 //
-// How the store sign-in is sent, and the few repeats it gets when Apple drops it with an empty body.
-// It goes to iOS's own address as Apple Configurator (ipatool signs in this way), like the
+// How the store sign-in is sent, the few repeats it gets when Apple drops it with an empty body, and the limit on how
+// often iOS may sign in again. It goes to iOS's own address as Apple Configurator (ipatool signs in this way), like the
 // purchases after it. The clients that work use HTTP/2 or older, so the sign-in is kept off HTTP/3.
 
 #if defined(__APPLE__) && defined(__OBJC__)
@@ -14,7 +14,7 @@
 #import <objc/message.h>
 #import <stdlib.h>
 #import <string.h>
-
+#import <time.h>
 
 #import "OneiOSCompatLogic.h"
 #import "OneiOSSignInAnswer.h"
@@ -97,6 +97,23 @@ BOOL oneios_store_signin_activate(NSError **error) {
                                       "sessionWithConfiguration:delegate:delegateQueue:", "@", kArgs, 5,
                                       reinterpret_cast<IMP>(hook_session), &g_orig_session, &g_h_session,
                                       @"+[NSURLSession sessionWithConfiguration:delegate:delegateQueue:]", error);
+}
+
+BOOL oneios_store_signin_refuse(id request, id completionHandler) {
+  static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+  static oneios_store_signin_budget_t budget;
+  if (!completionHandler || !is_signin(request) || !takes_result_and_error(completionHandler)) return NO;
+  const long long now = static_cast<long long>(clock_gettime_nsec_np(CLOCK_MONOTONIC) / NSEC_PER_SEC);
+  os_unfair_lock_lock(&lock);
+  const BOOL allowed = oneios_store_signin_allowed_c(&budget, now);
+  os_unfair_lock_unlock(&lock);
+  if (allowed) return NO;
+  oneios_signin_note([NSString stringWithFormat:@"store sign-in: not sent, %d in the last %d s already",
+                                                ONEIOS_STORE_SIGNIN_BURST, ONEIOS_STORE_SIGNIN_WINDOW]);
+  void (^done)(id, id) = [completionHandler copy];
+  NSError *error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorResourceUnavailable userInfo:nil];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ done(nil, error); });
+  return YES;
 }
 
 id oneios_store_signin_completion(id session, id request, id completionHandler) {
