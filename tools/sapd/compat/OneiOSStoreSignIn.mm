@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 //
-// Where the store sign-in goes, and the one repeat it gets. Clients that work today do not agree on the address's last
+// Where the store sign-in goes, and the few repeats it gets. Clients that work today do not agree on the address's last
 // slash (blacktop/ipsw and ipatool forks write it, tiann/iauth does not) and Apple's front door answers a refusal with
-// an empty body, so the repeat uses the other spelling. Over HTTP/3 that front door answers the sign-in with a 301, and
-// over HTTP/2 the same request reaches the store, so the sign-in is kept off HTTP/3.
+// an empty body, so each repeat uses the other spelling. That front door drops some sign-ins, over HTTP/2 (an empty 204)
+// and over HTTP/3 (an empty 301) alike; the clients that work use HTTP/2 or older, so the sign-in is kept off HTTP/3.
 
 #if defined(__APPLE__) && defined(__OBJC__)
 
@@ -11,6 +11,7 @@
 
 #import <dispatch/dispatch.h>
 #import <dlfcn.h>
+#import <os/lock.h>
 #import <objc/message.h>
 #import <stdlib.h>
 #import <string.h>
@@ -29,7 +30,17 @@
 
 namespace {
 
-NSString *const kRepeated = @"org.oneios.store-signin.repeated";
+// The seconds to wait before sending the sign-in again, or -1. The count is this process's own and not the request's,
+// so it still ends the repeats if AppleMediaServices drops what a request carries. It starts over with each final answer.
+int next_repeat(long status) {
+  static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+  static int repeats;
+  os_unfair_lock_lock(&lock);
+  const int delay = oneios_store_signin_repeat_delay_c(status, repeats);
+  repeats = delay < 0 ? 0 : repeats + 1;
+  os_unfair_lock_unlock(&lock);
+  return delay;
+}
 
 id property(id object, NSString *name) {
   return [object respondsToSelector:NSSelectorFromString(name)] ? [object valueForKey:name] : nil;
@@ -51,7 +62,6 @@ NSMutableURLRequest *repeat_of(NSURLRequest *request) {
   address.path = [path hasSuffix:@"/"] ? [path substringToIndex:path.length - 1] : [path stringByAppendingString:@"/"];
   NSMutableURLRequest *repeat = [request mutableCopy];
   repeat.URL = address.URL;
-  [NSURLProtocol setProperty:@YES forKey:kRepeated inRequest:repeat];
   // The one-time password may have run out during the wait.
   NSDictionary *machine = [repeat valueForHTTPHeaderField:@"X-Apple-AMD"] ? oneios_signin_store_amd_headers() : nil;
   for (NSString *name in machine) [repeat setValue:machine[name] forHTTPHeaderField:name];
@@ -88,18 +98,18 @@ id oneios_store_signin_completion(id session, id request, id completionHandler) 
       !takes_result_and_error(completionHandler))
     return completionHandler;
   void (^done)(id, id) = [completionHandler copy];
-  const BOOL may_repeat = ![NSURLProtocol propertyForKey:kRepeated inRequest:request] &&
-                          [session respondsToSelector:@selector(dataTaskPromiseWithRequest:)];
+  const BOOL may_repeat = [session respondsToSelector:@selector(dataTaskPromiseWithRequest:)];
   NSURLRequest *sent = [request copy];
   return [^(id result, id error) {
     id response = property(result, @"response");
     oneios_signin_note_answer(@"store sign-in", response, property(result, @"data"), error);
-    const int delay = may_repeat && error ? oneios_store_signin_repeat_delay_c(oneios_answer_status(response, error)) : -1;
+    // An empty 204 comes without an error, and iOS then just shows the choice of sign-in method again.
+    const int delay = may_repeat ? next_repeat(oneios_answer_status(response, error)) : -1;
     if (delay < 0) {
       done(result, error);
       return;
     }
-    oneios_signin_note([NSString stringWithFormat:@"store sign-in: one more request in %d s", delay]);
+    oneios_signin_note([NSString stringWithFormat:@"store sign-in: sent again in %d s", delay]);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * static_cast<int64_t>(NSEC_PER_SEC)),
                    dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                      id<OneiOSStorePromise> promise = [session dataTaskPromiseWithRequest:repeat_of(sent)];

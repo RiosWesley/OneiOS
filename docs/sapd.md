@@ -518,16 +518,19 @@ the remaining hooks of the same activator from being installed, and the activato
     On the next boot (same phone and day, without the last slash) Apple refused the request: `AMSErrorDomain/301`, which
     AppleMediaServices gives for any status outside 200-299; which one was not recorded. The address now ends in a slash
     (`OneiOSStoreSignIn.mm`), as `blacktop/ipsw` and `ipatool` forks send it. A refusal that does not look at the
-    account (a redirect, 403, 404, 429, 5xx) gets one more request with the other spelling, after 1 s, or 50 s for 429
-    (`oneios_store_signin_repeat_delay_c`); any other answer gets none. The answer's line now has the status. The next
-    boot's answer was HTTP 200, so the request is accepted this way (same phone and day).
-  - The boot after that, the same request got an empty HTTP 301. iOS's log shows the one difference: the 301 came over
-    HTTP/3, and each of the three answers with a 200 whose transport is in the logs came over HTTP/2 (one of them because
-    the HTTP/3 connection had failed). `accountsd`, which sends the sign-in, now makes its URL sessions without HTTP/3
-    (`-[NSURLSessionConfiguration set_allowsHTTP3:]`, `OneiOSStoreSignIn.mm`); other processes keep it. Proof lines:
-    `store sign-in: HTTP 200` in sapd's log and `protocol="h2"` in `accountsd`'s CFNetwork summary. To reproduce the
-    fault: sign in to the App Store on a network where HTTP/3 works; the choice of sign-in method comes back. Not
-    phone-booted.
+    account (403, 404, 429, 5xx) got one more request with the other spelling. The answer's line now has the
+    status. The next boot's answer was HTTP 200, so the request is accepted this way (same phone and day).
+  - The three sign-ins of the next two boots did not reach the store: an empty HTTP 301 over HTTP/3, then an empty 204
+    twice over HTTP/2. AppleMediaServices logs `Environment: (null)` for them, and the store's own name for an answer
+    from the store. `ipatool`'s users report the same empty 204 and 301 changing from try to try (its issues 513, 520 and
+    530), and it sends the request again. A 204 is not an error to AppleMediaServices, so the sign-in just went back to
+    the choice of method. Now such an answer (204, a redirect, 403, 404, 5xx) is followed by up to three more requests,
+    after 5, 10 and 20 s, and a 429 by one after 50 s (`oneios_store_signin_repeat_delay_c`); any other answer by none.
+    `accountsd`, which sends the sign-in, also makes its URL sessions without HTTP/3, as the clients that work do
+    (`-[NSURLSessionConfiguration set_allowsHTTP3:]`, `OneiOSStoreSignIn.mm`): phone-booted (both 204 answers came with
+    `protocol="h2"`), but not enough alone. The repeats are host-tested, not phone-booted. Proof lines in sapd's log:
+    `store sign-in: sent again in 5 s`, then `store sign-in: HTTP 200`. To reproduce the fault: sign in to the App
+    Store; when Apple drops the request, the choice of sign-in method comes back without a message.
   - The answer with HTTP 200 was `MZFinance.AccountConversion`: the account had never been used in the store, and "Review" opens
     `buy.itunes.apple.com/.../convertWizard`. The Mac user agent went out on that request too, so Apple sent the Mac's
     page (`finance-app.itunes.apple.com/account/convert`, which iOS's bag leaves out of `commerce-ui-urls`) and the Mac's
