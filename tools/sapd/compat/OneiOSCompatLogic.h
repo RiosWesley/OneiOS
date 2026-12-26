@@ -116,19 +116,18 @@ static inline int oneios_store_is_signin_url_c(const char *host, const char *pat
  * Seconds to wait before the store sign-in is sent again, or -1 for never. repeats is how many times this sign-in was
  * sent again already. Only answers that Apple's front door gives without looking at the account count (empty,
  * redirected, refused, no such address, unavailable, too many requests), so a repeat is not another try of the
- * password. ipatool sends it again after most of the same answers, 10 and 20 s later. Apple let one request in 30 to 50 s through per network
- * address when it answered 429, so that answer gets one repeat only.
+ * password. Apple let one request in 30 to 50 s through per network address, and answered a repeat after 5 s with 429.
  */
-#define ONEIOS_STORE_SIGNIN_REPEATS 3
+#define ONEIOS_STORE_SIGNIN_REPEATS 2
 static inline int oneios_store_signin_repeat_delay_c(long status, int repeats)
 {
     if (repeats < 0 || repeats >= ONEIOS_STORE_SIGNIN_REPEATS)
         return -1;
     if (status == 429)
-        return repeats == 0 ? 50 : -1;
+        return 50;
     const int redirected = status == 301 || status == 302 || status == 307 || status == 308;
     const int refused = status == 403 || status == 404 || (status >= 500 && status <= 599);
-    return status == 204 || redirected || refused ? 5 << repeats : -1;
+    return status == 204 || redirected || refused ? 30 : -1;
 }
 
 /*

@@ -524,12 +524,14 @@ the remaining hooks of the same activator from being installed, and the activato
     twice over HTTP/2. AppleMediaServices logs `Environment: (null)` for them, and the store's own name for an answer
     from the store. `ipatool`'s users report the same empty 204 and 301 changing from try to try (its issues 513, 520 and
     530), and it sends the request again. A 204 is not an error to AppleMediaServices, so the sign-in just went back to
-    the choice of method. Now such an answer (204, a redirect, 403, 404, 5xx) is followed by up to three more requests,
-    after 5, 10 and 20 s, and a 429 by one after 50 s (`oneios_store_signin_repeat_delay_c`); any other answer by none.
+    the choice of method. Now such an answer (204, a redirect, 403, 404, 5xx) is followed by up to two more requests,
+    each after 30 s, or 50 s for a 429 (`oneios_store_signin_repeat_delay_c`); any other answer by none.
     `accountsd`, which sends the sign-in, also makes its URL sessions without HTTP/3, as the clients that work do
     (`-[NSURLSessionConfiguration set_allowsHTTP3:]`, `OneiOSStoreSignIn.mm`): phone-booted (both 204 answers came with
-    `protocol="h2"`), but not enough alone. The repeats are host-tested, not phone-booted. Proof lines in sapd's log:
-    `store sign-in: sent again in 5 s`, then `store sign-in: HTTP 200`. To reproduce the fault: sign in to the App
+    `protocol="h2"`), but not enough alone. The repeat was phone-booted with a wait of 5 s: a 301, then HTTP 429, so the
+    waits are longer now, which is host-tested only. The network may matter too: the one answer from the store came over
+    mobile data, none so far over the Wi-Fi tried. Proof lines in sapd's log: `store sign-in: sent again in 30 s`, then
+    `store sign-in: HTTP 200`. To reproduce the fault: sign in to the App
     Store; when Apple drops the request, the choice of sign-in method comes back without a message.
   - The answer with HTTP 200 was `MZFinance.AccountConversion`: the account had never been used in the store, and "Review" opens
     `buy.itunes.apple.com/.../convertWizard`. The Mac user agent went out on that request too, so Apple sent the Mac's
