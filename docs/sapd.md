@@ -529,10 +529,13 @@ the remaining hooks of the same activator from being installed, and the activato
     `MZCommerce.ASN.MissingPasswordToken` (2070) and `pd` 401 (same phone and day). An app's purchase also goes to
     `MZFinance.woa/wa/buyProduct`, as `ipatool` sends it, instead of `MZBuy.woa`. That the client was the cause is the
     likely reading, not proven: the log of that boot does not show whether the token was sent. With
-    one client `pd` answers 200 (phone-booted, same phone and day). The purchase itself is not phone-proven.
+    one client `pd` answers 200 and the purchase of a free app `status=0` (phone-booted, same phone and day).
     AppleMediaServices compresses a purchase before our hook sees it and, on 27.3, reads the answer in
-    `-[AMSURLProtocolHandler decodeMutableData:task:completionHandler:]`; until both were handled, neither the address nor
-    the download after a purchase was ever changed there. That part is host-tested. Proof lines in sapd's log: `store purchase: sent to /WebObjects/MZFinance.woa/wa/buyProduct (token 1,
+    `-[AMSURLProtocolHandler decodeMutableData:task:completionHandler:]`; both are handled.
+  - After such a purchase the shim asks for the download itself (`volumeStoreDownloadProduct`). On 27.3 the task is made
+    after the hooked method returned, so it did not know which app was bought (`STDQ ... adamId=(null)` in iOS's log) and
+    sent nothing; the hook now also takes the task from the creation handler. The download is host-tested, not
+    phone-booted. Proof lines in sapd's log: `store purchase: sent to /WebObjects/MZFinance.woa/wa/buyProduct (token 1,
     account 1, cookies 1, store machine 1, GUID 1)`, then `store purchase: HTTP 200` with
     `status=0` and `store download: HTTP 200` with `songList` among the names. To reproduce the fault: sign in to the App Store, tap Get on a free
     app and give the password; the button keeps turning.
