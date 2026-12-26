@@ -277,6 +277,10 @@ impl Payload {
         if !super::super::session_flag(config, "ikernel-home-grid", true)? {
             stamp.push_str(":stock-grid");
         }
+        // A root prepared without cellular still lacks the restored telephony and Messages jobs.
+        if native_cellular {
+            stamp.push_str(":native-cell");
+        }
         for (src, _, _) in &files {
             let size = regular(src).context("incomplete iKernel guest kit. Update the runtime")?;
             ensure!(size > 0 || src.ends_with("wire-version-3"), "empty guest file {}", src.display());
@@ -538,7 +542,17 @@ impl Payload {
             }
         }
         oneios_fwprep::data::seed_screen_recording(root);
+        seed_messages(root, native_cellular);
         Ok(())
+    }
+}
+
+/// A damaged Messages preference must not hold up a boot: SMS then arrives without an alert.
+pub(super) fn seed_messages(root: &Path, native_cellular: bool) {
+    if native_cellular {
+        if let Err(err) = oneios_fwprep::data::seed_messages_migration(root) {
+            eprintln!("iKernel: keeping current Messages migration record: {err}");
+        }
     }
 }
 

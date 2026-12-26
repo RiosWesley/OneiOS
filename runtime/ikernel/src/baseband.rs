@@ -819,8 +819,14 @@ const LAUNCHD_DISABLED_PLIST_REL: &str = "private/var/db/com.apple.xpc.launchd/d
 const RADIO_MANAGER_MARKER: &str = "private/var/oneios/wireless-radio-manager-no-baseband";
 // Keep in step with fwprep's CELLULAR_DISABLED_LABELS. The launchd job
 // definition still controls activation (CallKit listeners are on demand).
-const COMMCENTER_LABELS: [&str; 3] =
-    ["com.apple.CommCenter", "com.apple.CommCenterMobileHelper", "com.apple.telephonyutilities.callservicesd"];
+const COMMCENTER_LABELS: [&str; 6] = [
+    "com.apple.CommCenter",
+    "com.apple.CommCenterMobileHelper",
+    "com.apple.telephonyutilities.callservicesd",
+    "com.apple.imagent",
+    "com.apple.StatusKitAgent",
+    "com.apple.cmfsyncagent",
+];
 
 fn file_stamp(path: &std::path::Path) -> (u64, u64) {
     let Ok(md) = std::fs::metadata(path) else {
@@ -4028,6 +4034,9 @@ mod tests {
             "\t<key>com.apple.CommCenter</key>\n\t<true/>\n",
             "\t<key>com.apple.CommCenterMobileHelper</key>\n\t<true/>\n",
             "\t<key>com.apple.telephonyutilities.callservicesd</key>\n\t<true/>\n",
+            "\t<key>com.apple.imagent</key>\n\t<true/>\n",
+            "\t<key>com.apple.StatusKitAgent</key>\n\t<true/>\n",
+            "\t<key>com.apple.cmfsyncagent</key>\n\t<true/>\n",
             "\t<key>com.apple.nfcd</key>\n\t<true/>\n",
             "</dict>\n</plist>\n",
         );
@@ -4042,13 +4051,13 @@ mod tests {
         let updated = std::fs::read_to_string(&plist).unwrap();
         assert!(!updated.contains("WirelessRadioManager"));
         assert!(!root.join(RADIO_MANAGER_MARKER).exists());
-        assert!(updated.contains("<key>com.apple.CommCenter</key>\n\t<false/>"));
-        assert!(updated.contains("<key>com.apple.CommCenterMobileHelper</key>\n\t<false/>"));
-        assert!(updated.contains("<key>com.apple.telephonyutilities.callservicesd</key>\n\t<false/>"));
+        for label in COMMCENTER_LABELS {
+            assert!(updated.contains(&format!("<key>{label}</key>\n\t<false/>")), "{label}");
+        }
         assert!(updated.contains("<key>com.apple.nfcd</key>\n\t<true/>"));
         // Idempotent second call.
         assert!(!sync_cellular_jobs(&root, true, true));
-        // Cellular off again (report #423): none of the three may start without a modem.
+        // Cellular off again (report #423): none of them may start without a modem.
         assert!(sync_cellular_jobs(&root, false, true));
         let off_again = std::fs::read_to_string(&plist).unwrap();
         for label in COMMCENTER_LABELS {

@@ -271,10 +271,30 @@ pub fn seed_screen_recording(root: &Path) {
     }
 }
 
+pub const MESSAGES_RECORD_STORE: &str = "private/var/mobile/Library/Preferences/com.apple.imdsmsrecordstore.plist";
+const MESSAGES_LAST_BUILD: &str = "kIMDPersistenceLastBuild";
+
+/// Messages posts no alert until its own migrator recorded this build, and the seeded Data store skips that migrator.
+/// Record the build when it is missing; an existing value is Messages' own and stays. Only for native cellular.
+pub fn seed_messages_migration(root: &Path) -> Result<()> {
+    let build = crate::install::root_build(root)?;
+    plain_parent_dirs(root, MESSAGES_RECORD_STORE)?;
+    // iKernel gives a file below /private/var/mobile without an owner record to mobile, so 0600 is enough.
+    update_preference(root.join(MESSAGES_RECORD_STORE), 0o600, |old| {
+        preference_default(old, MESSAGES_LAST_BUILD, s(&build))
+    })
+}
+
 fn seed_recording_codec(root: &Path) -> Result<()> {
+    plain_parent_dirs(root, REPLAYKIT_PREFS)?;
+    update_preference(root.join(REPLAYKIT_PREFS), 0o644, replaykit_codec_default)
+}
+
+/// Creates the missing parent directories of `rel`.
+fn plain_parent_dirs(root: &Path, rel: &str) -> Result<()> {
     // The guest is stopped. Reject links at every level including dangling ones.
     let mut dir = root.to_path_buf();
-    for name in Path::new(REPLAYKIT_PREFS).parent().unwrap().components() {
+    for name in Path::new(rel).parent().unwrap().components() {
         dir.push(name);
         match fs::symlink_metadata(&dir) {
             Ok(info) if info.is_dir() => (),
@@ -286,7 +306,7 @@ fn seed_recording_codec(root: &Path) -> Result<()> {
             Err(err) => return Err(path_err("lstat", &dir)(err)),
         }
     }
-    update_preference(root.join(REPLAYKIT_PREFS), 0o644, replaykit_codec_default)
+    Ok(())
 }
 
 /// The caller verifies each parent directory on a stopped guest. Keep unrelated
@@ -1210,6 +1230,33 @@ mod tests {
         symlink(outside.path(), path.parent().unwrap()).unwrap();
         assert!(seed_recording_codec(tmp.path()).is_err());
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn messages_migration_records_the_build_once() {
+        let tmp = TempDir::new();
+        let version = tmp.join("System/Library/CoreServices/SystemVersion.plist");
+        fs::create_dir_all(version.parent().unwrap()).unwrap();
+        let path = tmp.join(MESSAGES_RECORD_STORE);
+        let set_build = |build: &str| write_plist(&version, &dict([("ProductBuildVersion", s(build))])).unwrap();
+        let read = || unmarshal(&fs::read(&path).unwrap()).unwrap();
+
+        set_build("24C69");
+        seed_messages_migration(tmp.path()).unwrap();
+        assert_eq!(read(), dict([(MESSAGES_LAST_BUILD, s("24C69"))]));
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+
+        // Messages' own value and unrelated keys stay.
+        set_build("24D1");
+        seed_messages_migration(tmp.path()).unwrap();
+        assert_eq!(read(), dict([(MESSAGES_LAST_BUILD, s("24C69"))]));
+        write_plist(&path, &dict([("Other", s("keep"))])).unwrap();
+        seed_messages_migration(tmp.path()).unwrap();
+        assert_eq!(read(), dict([("Other", s("keep")), (MESSAGES_LAST_BUILD, s("24D1"))]));
+
+        fs::write(&path, b"not a plist").unwrap();
+        assert!(seed_messages_migration(tmp.path()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"not a plist");
     }
 
     #[test]

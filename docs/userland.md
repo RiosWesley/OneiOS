@@ -1772,6 +1772,17 @@ stock and prepared 24B156 launchd caches retain BackBoard's
 `com.apple.CARenderServer` listener. The [first-launch wait](native-runtime.md#call-services-and-backboard-startup)
 is in ikernel. It leaves CallKit listeners and cellular policy intact and
 requires no further launchd migration on an already synced root.
+
+Native cellular also restores the Messages jobs `com.apple.imagent`,
+`com.apple.StatusKitAgent` and `com.apple.cmfsyncagent`, and both `prepare-v54`
+and iKernel turn them off again without the bridge. Messages posts no alert until
+`com.apple.imdsmsrecordstore` names the running build in
+`kIMDPersistenceLastBuild`, which the seeded Data store never wrote. The guest
+preparation adds it for mobile when missing and keeps an existing value. The job
+list and the marker come from [#580](https://github.com/akshaynexus/OneiOS/pull/580),
+whose contributor reported working SMS on an S26 Ultra (24C69). This version is
+host-tested only. Changing `native-cellular` now refreshes the guest at the next
+preparation.
 ### DeviceConfiguration services
 
 The V54 iPhone launchd migration restores com.apple.deviceconfigurationd

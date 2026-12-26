@@ -280,6 +280,9 @@ fn prepare_locked(stage: &Path, build: &str, lock: &StageLock) -> Result<()> {
     guest::register_migrated_companion(&old, &root, &work)?;
     // Only the verified private copy is mutable. The new root's initial Data was replaced.
     oneios_fwprep::data::seed_screen_recording(&root);
+    let native_cellular =
+        super::super::sync_native_cellular_for_host(&config, super::super::current_s26_ultra_host_match())?;
+    guest::seed_messages(&root, native_cellular);
     storage::prepare(&root)?;
     verify_root(&kernel, &root)?;
     disk_space(&lock.0, 2)?;
