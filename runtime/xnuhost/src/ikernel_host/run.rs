@@ -468,7 +468,7 @@ fn baseband_disabled_reason(config: &Config, env_requested: bool) -> Option<&'st
 fn native_pdn_allowed(profile: &str, facts: &onebridges::hw::HostFacts, enabled: bool, simulated: bool) -> bool {
     enabled
         && !simulated
-        && matches!(profile, "galaxy-s25-ultra" | "galaxy-s26-ultra")
+        && matches!(profile, "galaxy-s24-ultra" | "galaxy-s25-ultra" | "galaxy-s26-ultra")
         && crate::session::native_cellular_host(profile, facts)
 }
 
@@ -780,7 +780,7 @@ pub fn main(config: &Config) -> i32 {
     }
     let baseband_sim = std::env::var("ONEIOS_BASEBAND_SIM").is_ok_and(|v| v == "1");
     // Recheck the physical phone. A forced profile, saved property dump or
-    // inherited environment variable cannot enable cellular changes on the S24.
+    // inherited environment variable cannot enable it on another device.
     let s25_pdn = !is_macos
         && cfg!(target_os = "android")
         && baseband_enabled
@@ -1451,7 +1451,7 @@ mod tests {
     }
 
     #[test]
-    fn host_pdn_is_exclusive_to_matched_native_s25_and_s26_ultra() {
+    fn host_pdn_is_exclusive_to_matched_native_ultras() {
         let mut facts = onebridges::hw::HostFacts {
             model: "SM-S938B".into(),
             device: "pa3q".into(),
@@ -1475,6 +1475,9 @@ mod tests {
         facts.device = "e3q".into();
         facts.soc_model = "SM8650".into();
         assert!(!native_pdn_allowed("galaxy-s26-ultra", &facts, true, false));
+        assert!(native_pdn_allowed("galaxy-s24-ultra", &facts, true, false));
+        assert!(!native_pdn_allowed("galaxy-s24-ultra", &facts, false, false));
+        assert!(!native_pdn_allowed("galaxy-s24-ultra", &facts, true, true));
         facts.model = "SM-S948B".into();
         facts.device = "m1q".into();
         facts.soc_model = "SM8850".into();

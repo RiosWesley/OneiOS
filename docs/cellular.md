@@ -709,7 +709,7 @@ Boot 38 live check returned `guest_qmux=bidirectional` and `add_esim=blocked`.
 This run did not test carrier registration, calls, data or satellite messages.
 No profile was changed.
 
-### Native packet data on S25 Ultra and S26 Ultra
+### Native packet data on S24 Ultra, S25 Ultra and S26 Ultra
 
 [PR #334](https://github.com/akshaynexus/OneiOS/pull/334) adds a host fallback
 for the case where the modem reports an attach APN but CommCenter never asks
@@ -718,8 +718,11 @@ bearer. The contributor saw this with an MTS SIM, including after toggling
 cellular data in Settings.
 
 The fallback requires iKernel Takeover, an enabled native modem bridge and a
-matching physical phone and profile: SM-S938 / pa3q / SM8750 for S25 Ultra,
-or SM-S948B / m3q / SM8850 for S26 Ultra. On S26 Ultra, set
+matching physical phone and profile: SM-S928B / e3q / SM8650 for S24 Ultra,
+SM-S938 / pa3q / SM8750 for S25 Ultra, or SM-S948B / m3q / SM8850 for S26 Ultra.
+The S24 Ultra stays opt-in (`native-cellular=1`) and is host-tested only: its
+`rmnet_data7` exists on `rmnet_ipa0` and is unused beside One UI, but the mux
+mapping and a working bearer still need a phone boot. On S26 Ultra, set
 `s26-cellular=1`; explicit `native-cellular=0` wins. Simulation, hosted XNU,
 `wifi=cell`, other profiles and disabled native cellular leave the fallback
 off. `ONEIOS_S25_PDN=0` disables it without disabling the modem bridge.
