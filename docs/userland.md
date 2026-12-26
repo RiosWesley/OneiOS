@@ -705,7 +705,10 @@ bridges there: OneiOS's ABI-checked method replacement and the on-device Anisett
 On by default in the auth daemons, `cdpd`, `mobileactivationd`, `identityservicesd` and the Settings sign-out UI
 (`oneios_appleid_wants_signin_compat_c`); `ONEIOS_APPLEID_SIGNIN_COMPAT=0` turns them off. Every hook is
 class-gated (a no-op where the framework is absent) and goes through `oneios_replace_method` (refused-and-logged
-once on an unexpected ABI, never force-patched):
+once on an unexpected ABI, never force-patched). The check accepts a `V` (`oneway`) qualifier in front of the
+method's return type, since it does not change the calling convention: iOS 27.3 declares
+`refreshBAADeviceTokenWithCompletion:` (`Vv24@0:8@?16`) and
+`shouldPerformSilentEscrowRecordRepairWithContext:usingCache:completion:` that way, and both were refused before:
 
 - **BAA attestation exemption** — `AKDevice isStrongDeviceIdentitySupported` → NO,
   `AKStrongDeviceIdentitySigner _shouldExcludeBAAForProcessName:requestHostName:completion:` → excludes,
