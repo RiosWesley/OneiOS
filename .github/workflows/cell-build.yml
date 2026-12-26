@@ -1,0 +1,79 @@
+# Fork-only: tests the cellular branch and builds its three phone binaries. Not part of any pull request.
+name: cell-build
+on:
+  push:
+    branches: [build/cell]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  SETUP_QEMU: '0'
+  SKIP_TOOL_BUILD: '1'
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: guest-tool
+            run: |
+              (cd tools/oneios-tool && cargo fmt --all --check)
+              cargo test --locked --manifest-path tools/oneios-tool/Cargo.toml -p oneios-fwprep -p oneios-phone --lib
+          - name: ikernel
+            run: |
+              (cd runtime/ikernel && cargo fmt --all --check)
+              (cd runtime/ikernel && cargo test --locked -- --test-threads=1)
+          - name: xnuhost
+            run: |
+              (cd runtime && cargo fmt --all --check)
+              (cd runtime && cargo test --locked -p xnuhost -p onebridges -p onecell --lib)
+              sh runtime/tests/pdn.sh
+    name: test-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --no-self-update
+          rustup default stable
+      - run: ${{ matrix.run }}
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: host
+            run: |
+              tool build runtime "$PWD/out/stage"
+              tool build ikernel rust --out "$PWD/out/ik"
+              cp out/stage/bin/xnuhost out/up/
+              cp "$(find out/ik -type f -name ikernel | head -1)" out/up/
+          - name: tool
+            run: |
+              tool build package phone-tool 0.1.120 "$PWD/out/pt"
+              cp "$(find out/pt -type f -name oneios-tool | head -1)" out/up/
+    name: build-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/scripts/setup-build.sh
+      - run: |
+          set -euo pipefail
+          CARGO_PROFILE_RELEASE_LTO=off cargo build --release --locked --manifest-path tools/oneios-tool/Cargo.toml -p oneios-tool
+          cp tools/oneios-tool/target/release/oneios-tool "$RUNNER_TEMP/oneios-tool"
+      - env:
+          RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          tool() { "$RUNNER_TEMP/oneios-tool" "$@"; }
+          mkdir -p out/up
+          eval "$RUN"
+          git rev-parse HEAD > out/up/commit-${{ matrix.name }}
+          (cd out/up && sha256sum *)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cell-${{ matrix.name }}
+          path: out/up
+          retention-days: 3
