@@ -674,6 +674,12 @@ UniXNU/AppleAuthStore@ceacc01 (`compat/AppleAuthStoreCompat.mm`, SPDX MIT); the 
   present; `ONEIOS_FP_DEAD_XPC=1`/`=0` forces it on/off. `tools/sapd/fairplay_serve.c` uses the same IOResources-first
   tri-state, so a transient IOKit miss at `fairplayd` startup no longer sends it into the fast-fail loop (it passes
   through with the 15 s exit-fallback armed) and a genuinely absent kext still fast-fails.
+- **The interposed function keeps the original's ownership.** The interpose is always in place in an injected
+  process, even with the guard off, so `oneios_xpc_connection_create_mach_service` must be `XPC_RETURNS_RETAINED`
+  like the function it replaces; a `static_assert` on the two function types enforces it. Up to runtime 0.1.120 it was
+  not: ARC autoreleased the result and callers over-released the connection. In a native iKernel session (iOS 27.3
+  `24C69`) `nehelper` logged `invalidated after the last release of the connection object` for its own
+  `com.apple.nehelper` listener 1 ms after activating it.
 - **Keychain downgrade roster.** The `akpu`->`cku` keychain downgrade (4c, the passcode-free guest) now also covers
   `cdpd`, `cloudd` and `apsd` (keychain-only role, no store/bag/FairPlay work), matching the vendored
   `rw_proc_needs_kc_compat` roster.

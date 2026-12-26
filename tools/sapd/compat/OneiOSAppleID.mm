@@ -3099,6 +3099,15 @@ extern "C" xpc_connection_t oneios_orig_xpc_create_mach(const char *name, dispat
                                                         uint64_t flags) XPC_RETURNS_RETAINED
     __asm__("_xpc_connection_create_mach_service");
 
+/*
+ * Callers own the connection they get back (+1), so the replacement must be XPC_RETURNS_RETAINED like
+ * the original. Without it ARC autoreleases the result and every caller in an injected process
+ * over-releases it: nehelper lost its com.apple.nehelper listener right after activating it, and its
+ * clients then waited forever.
+ */
+static xpc_connection_t oneios_xpc_connection_create_mach_service(const char *name, dispatch_queue_t targetq,
+                                                                  uint64_t flags) XPC_RETURNS_RETAINED;
+
 static xpc_connection_t oneios_xpc_connection_create_mach_service(const char *name, dispatch_queue_t targetq,
                                                                   uint64_t flags)
 {
@@ -3109,6 +3118,10 @@ static xpc_connection_t oneios_xpc_connection_create_mach_service(const char *na
     }
     return oneios_orig_xpc_create_mach(name, targetq, flags);
 }
+
+/* Ownership is part of the function type under ARC, and the casts below would hide a mismatch. */
+static_assert(__is_same(decltype(&oneios_xpc_connection_create_mach_service), decltype(&oneios_orig_xpc_create_mach)),
+              "the interposed function must match the original's type, including XPC_RETURNS_RETAINED");
 
 __attribute__((used)) static const struct {
     const void *replacement;
