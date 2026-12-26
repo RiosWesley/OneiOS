@@ -1,0 +1,53 @@
+# Fork-only: builds xnuhost and ikernel of the cellular branch. Not part of any pull request.
+name: host-build
+on:
+  push:
+    branches: [build/cell-host]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  SETUP_QEMU: '0'
+  SKIP_TOOL_BUILD: '1'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: xnuhost
+            run: |
+              scripts/setup/get-references.sh virglrenderer
+              tool build runtime "$PWD/out/stage"
+              cp out/stage/bin/xnuhost out/up/
+          - name: ikernel
+            run: |
+              tool build ikernel rust --out "$PWD/out/ik"
+              find out/ik -type f | head -20
+              cp out/ik/bin/ikernel out/up/ || cp "$(find out/ik -type f -name ikernel | head -1)" out/up/
+    name: build-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/scripts/setup-build.sh
+      - env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+        run: |
+          cargo build --release --locked --manifest-path tools/oneios-tool/Cargo.toml -p oneios-tool
+          cp tools/oneios-tool/target/release/oneios-tool "$RUNNER_TEMP/oneios-tool"
+      - env:
+          RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          tool() { "$RUNNER_TEMP/oneios-tool" "$@"; }
+          mkdir -p out/up
+          eval "$RUN"
+          git rev-parse HEAD^{tree} > out/up/commit-${{ matrix.name }}
+          (cd out/up && sha256sum *)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cell-${{ matrix.name }}
+          path: out/up
+          retention-days: 3
